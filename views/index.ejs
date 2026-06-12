@@ -2,34 +2,147 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>가계부</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Apple SD Gothic Neo', sans-serif; background: #f5f5f5; color: #333; }
+    .header { background: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; }
+    .header h1 { font-size: 18px; font-weight: 700; }
+    .nav { display: flex; align-items: center; gap: 16px; }
+    .nav a { text-decoration: none; color: #555; font-size: 20px; }
+    .nav span { font-size: 16px; font-weight: 600; min-width: 100px; text-align: center; }
+    .summary { display: flex; justify-content: space-around; background: #fff; padding: 16px; margin: 12px; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .summary-item { text-align: center; }
+    .summary-item .label { font-size: 12px; color: #888; margin-bottom: 4px; }
+    .summary-item .amount { font-size: 16px; font-weight: 700; }
+    .income { color: #1a73e8; }
+    .expense { color: #e53935; }
+    .balance { color: #333; }
+    .add-btn { display: block; margin: 0 12px 12px; padding: 12px; background: #1a73e8; color: #fff; text-align: center; border-radius: 10px; text-decoration: none; font-weight: 600; }
+    .chart-wrap { background: #fff; margin: 0 12px 12px; padding: 16px; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .chart-wrap h3 { font-size: 14px; color: #888; margin-bottom: 12px; }
+    .chart-container { max-width: 280px; margin: 0 auto; }
+    .list { margin: 0 12px; }
+    .date-group { margin-bottom: 16px; }
+    .date-label { font-size: 13px; font-weight: 700; color: #555; padding: 8px 0; border-bottom: 1px solid #eee; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .item { background: #fff; border-radius: 10px; padding: 12px 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .item-left .category { font-size: 11px; color: #888; margin-bottom: 2px; }
+    .item-left .title { font-size: 15px; font-weight: 600; }
+    .item-right { display: flex; align-items: center; gap: 10px; }
+    .item-right .amount { font-size: 15px; font-weight: 700; }
+    .item-actions a, .item-actions button { font-size: 12px; color: #aaa; background: none; border: none; cursor: pointer; text-decoration: none; }
+    .item-actions { display: flex; gap: 6px; }
+    .empty { text-align: center; color: #aaa; padding: 40px; font-size: 14px; }
+  </style>
 </head>
 <body>
-  <h1>가계부</h1>
-  <a href="/add">항목 추가</a>
-  <table border="1">
-    <tr>
-      <th>날짜</th>
-      <th>항목</th>
-      <th>분류</th>
-      <th>금액</th>
-      <th>수정</th>
-      <th>삭제</th>
-    </tr>
-    <% budgets.forEach((budget) => { %>
-    <tr>
-      <td><%= budget.date %></td>
-      <td><%= budget.title %></td>
-      <td><%= budget.category %></td>
-      <td><%= budget.amount %>원</td>
-      <td><a href="/edit/<%= budget._id %>">수정</a></td>
-      <td>
-        <form action="/delete/<%= budget._id %>?_method=DELETE" method="POST">
-          <button type="submit">삭제</button>
-        </form>
-      </td>
-    </tr>
+  <div class="header">
+    <h1>가계부</h1>
+    <div class="nav">
+      <a href="/?year=<%= month === 1 ? year - 1 : year %>&month=<%= month === 1 ? 12 : month - 1 %>">&#8249;</a>
+      <span><%= year %>년 <%= month %>월</span>
+      <a href="/?year=<%= month === 12 ? year + 1 : year %>&month=<%= month === 12 ? 1 : month + 1 %>">&#8250;</a>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div class="summary-item">
+      <div class="label">수입</div>
+      <div class="amount income"><%= income.toLocaleString() %>원</div>
+    </div>
+    <div class="summary-item">
+      <div class="label">지출</div>
+      <div class="amount expense"><%= expense.toLocaleString() %>원</div>
+    </div>
+    <div class="summary-item">
+      <div class="label">차액</div>
+      <div class="amount balance"><%= balance.toLocaleString() %>원</div>
+    </div>
+  </div>
+
+  <a href="/add" class="add-btn">+ 항목 추가</a>
+
+  <% if (Object.keys(JSON.parse(categoryData)).length > 0) { %>
+  <div class="chart-wrap">
+    <h3>카테고리별 지출</h3>
+    <div class="chart-container">
+      <canvas id="categoryChart"></canvas>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="list">
+    <%
+      const grouped = {};
+      budgets.forEach((b) => {
+        if (!grouped[b.date]) grouped[b.date] = [];
+        grouped[b.date].push(b);
+      });
+    %>
+    <% if (budgets.length === 0) { %>
+      <div class="empty">이번 달 내역이 없습니다</div>
+    <% } %>
+    <% Object.keys(grouped).sort((a, b) => b.localeCompare(a)).forEach((date) => { %>
+      <%
+        const dayIncome = grouped[date].filter(b => b.type === "수입").reduce((s, b) => s + b.amount, 0);
+        const dayExpense = grouped[date].filter(b => b.type === "지출").reduce((s, b) => s + b.amount, 0);
+      %>
+      <div class="date-group">
+        <div class="date-label">
+          <span><%= date %></span>
+          <span>
+            <% if (dayIncome > 0) { %><span style="color:#1a73e8">+<%= dayIncome.toLocaleString() %>원</span><% } %>
+            <% if (dayExpense > 0) { %>&nbsp;<span style="color:#e53935"><%= dayExpense.toLocaleString() %>원</span><% } %>
+          </span>
+        </div>
+        <% grouped[date].forEach((budget) => { %>
+        <div class="item">
+          <div class="item-left">
+            <div class="category"><%= budget.category %></div>
+            <div class="title"><%= budget.title %></div>
+          </div>
+          <div class="item-right">
+            <div class="amount <%= budget.type === '수입' ? 'income' : 'expense' %>">
+              <%= budget.type === '수입' ? '+' : '' %><%= budget.amount.toLocaleString() %>원
+            </div>
+            <div class="item-actions">
+              <a href="/edit/<%= budget._id %>">수정</a>
+              <form action="/delete/<%= budget._id %>?_method=DELETE" method="POST" style="display:inline">
+                <button type="submit">삭제</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        <% }) %>
+      </div>
     <% }) %>
-  </table>
+  </div>
+
+  <script>
+    const categoryData = <%- categoryData %>;
+    const labels = Object.keys(categoryData);
+    if (labels.length > 0) {
+      const values = Object.values(categoryData);
+      const total = values.reduce((a, b) => a + b, 0);
+      const ctx = document.getElementById("categoryChart").getContext("2d");
+      new Chart(ctx, {
+        type: "pie",
+        data: {
+          labels: labels.map((l, i) => `${l} ${Math.round(values[i] / total * 100)}%`),
+          datasets: [{
+            data: values,
+            backgroundColor: ["#1a73e8","#e53935","#43a047","#fb8c00","#8e24aa","#00acc1","#f4511e"],
+          }],
+        },
+        options: {
+          plugins: {
+            legend: { position: "bottom", labels: { font: { size: 12 } } }
+          }
+        }
+      });
+    }
+  </script>
 </body>
 </html>
