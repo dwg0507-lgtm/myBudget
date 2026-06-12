@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>항목 추가</title>
+</head>
+<body>
+  <h1>항목 추가</h1>
+  <form action="/add" method="POST">
+    <div>
+      날짜 : <input type="date" name="date">
+    </div>
+    <div>
+      항목명 : <input type="text" name="title">
+    </div>
+    <div>
+      분류 :
+      <select name="category">
+        <option value="수입">수입</option>
+        <option value="지출">지출</option>
+      </select>
+    </div>
+    <div>
+      금액 : <input type="number" name="amount">
+    </div>
+    <button type="submit">추가</button>
+  </form>
+  <a href="/">목록으로</a>
+</body>
+</html>
